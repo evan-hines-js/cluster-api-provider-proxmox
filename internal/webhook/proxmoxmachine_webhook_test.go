@@ -131,6 +131,20 @@ var _ = Describe("Controller Test", func() {
 			machine.Spec.Tags = []string{"foobar", "barfoo"}
 			g.Expect(k8sClient.Update(testEnv.GetContext(), &machine)).To(MatchError(ContainSubstring("tags are immutable")))
 		})
+
+		It("should not allow updates on hostPCI", func() {
+			machine := validProxmoxMachine("test-machine-hostpci")
+			machine.Spec.HostPCI = []infrav1.HostPCIDevice{
+				{DeviceID: "0000:01:00.0", PCIe: ptr.To(true)},
+			}
+			g.Expect(k8sClient.Create(testEnv.GetContext(), &machine)).To(Succeed())
+
+			g.Expect(k8sClient.Get(testEnv.GetContext(), client.ObjectKeyFromObject(&machine), &machine)).To(Succeed())
+			machine.Spec.HostPCI = []infrav1.HostPCIDevice{
+				{DeviceID: "0000:02:00.0"},
+			}
+			g.Expect(k8sClient.Update(testEnv.GetContext(), &machine)).To(MatchError(ContainSubstring("hostPCI is immutable")))
+		})
 	})
 })
 

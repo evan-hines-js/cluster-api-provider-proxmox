@@ -78,6 +78,11 @@ func (p *ProxmoxMachine) ValidateUpdate(_ context.Context, old, newObj runtime.O
 		return warnings, apierrors.NewBadRequest("tags are immutable")
 	}
 
+	// hostPCI is immutable (PCI devices can't be changed while VM exists)
+	if !cmp.Equal(newMachine.Spec.HostPCI, oldMachine.Spec.HostPCI) {
+		return warnings, apierrors.NewBadRequest("hostPCI is immutable")
+	}
+
 	err = validateNetworks(newMachine)
 	if err != nil {
 		warnings = append(warnings, fmt.Sprintf("cannot update proxmox machine %s", newMachine.GetName()))

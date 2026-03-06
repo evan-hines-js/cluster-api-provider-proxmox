@@ -259,3 +259,58 @@ func TestShouldUpdateNetworkDevices_VLANChanged(t *testing.T) {
 
 	require.True(t, shouldUpdateNetworkDevices(machineScope))
 }
+
+func TestFormatHostPCIDevice(t *testing.T) {
+	tests := []struct {
+		name     string
+		device   infrav1alpha1.HostPCIDevice
+		expected string
+	}{
+		{
+			name:     "device ID only",
+			device:   infrav1alpha1.HostPCIDevice{DeviceID: "0000:01:00.0"},
+			expected: "0000:01:00.0",
+		},
+		{
+			name:     "with PCIe",
+			device:   infrav1alpha1.HostPCIDevice{DeviceID: "0000:01:00.0", PCIe: ptr.To(true)},
+			expected: "0000:01:00.0,pcie=1",
+		},
+		{
+			name:     "PCIe false is omitted",
+			device:   infrav1alpha1.HostPCIDevice{DeviceID: "0000:01:00.0", PCIe: ptr.To(false)},
+			expected: "0000:01:00.0",
+		},
+		{
+			name:     "with XVGA",
+			device:   infrav1alpha1.HostPCIDevice{DeviceID: "0000:01:00.0", XVGA: ptr.To(true)},
+			expected: "0000:01:00.0,x-vga=1",
+		},
+		{
+			name:     "rombar enabled",
+			device:   infrav1alpha1.HostPCIDevice{DeviceID: "0000:01:00.0", ROMBar: ptr.To(true)},
+			expected: "0000:01:00.0,rombar=1",
+		},
+		{
+			name:     "rombar disabled",
+			device:   infrav1alpha1.HostPCIDevice{DeviceID: "0000:01:00.0", ROMBar: ptr.To(false)},
+			expected: "0000:01:00.0,rombar=0",
+		},
+		{
+			name: "all options",
+			device: infrav1alpha1.HostPCIDevice{
+				DeviceID: "0000:03:00.0",
+				PCIe:     ptr.To(true),
+				XVGA:     ptr.To(true),
+				ROMBar:   ptr.To(false),
+			},
+			expected: "0000:03:00.0,pcie=1,x-vga=1,rombar=0",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.expected, formatHostPCIDevice(tt.device))
+		})
+	}
+}

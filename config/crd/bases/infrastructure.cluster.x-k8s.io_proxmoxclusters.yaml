@@ -149,6 +149,35 @@ spec:
                             This is always done when you clone a normal VM.
                             Create a Full clone by default.
                           type: boolean
+                        hostPCI:
+                          description: |-
+                            HostPCI is a list of PCI devices to pass through to the VM.
+                            Devices are assigned to hostpci0, hostpci1, etc. in order.
+                          items:
+                            description: HostPCIDevice defines a PCI device to pass
+                              through to the VM.
+                            properties:
+                              deviceID:
+                                description: DeviceID is the PCI device address (e.g.,
+                                  "0000:01:00.0").
+                                pattern: ^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-9a-fA-F]$
+                                type: string
+                              pcie:
+                                description: PCIe enables PCIe passthrough instead
+                                  of legacy PCI.
+                                type: boolean
+                              rombar:
+                                description: ROMBar controls whether the device ROM
+                                  is exposed to the VM.
+                                type: boolean
+                              xvga:
+                                description: XVGA enables VGA passthrough.
+                                type: boolean
+                            required:
+                            - deviceID
+                            type: object
+                          maxItems: 10
+                          type: array
                         memoryMiB:
                           description: |-
                             MemoryMiB is the size of a virtual machine's memory, in MiB.

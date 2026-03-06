@@ -200,6 +200,26 @@ func formatNetworkDevice(model, bridge string, mtu *uint16, vlan *uint16) string
 	return strings.Join(components, ",")
 }
 
+// formatHostPCIDevice formats a PCI passthrough device config
+// example '0000:01:00.0,pcie=1,x-vga=1'.
+func formatHostPCIDevice(device infrav1alpha1.HostPCIDevice) string {
+	components := []string{device.DeviceID}
+	if device.PCIe != nil && *device.PCIe {
+		components = append(components, "pcie=1")
+	}
+	if device.XVGA != nil && *device.XVGA {
+		components = append(components, "x-vga=1")
+	}
+	if device.ROMBar != nil {
+		if *device.ROMBar {
+			components = append(components, "rombar=1")
+		} else {
+			components = append(components, "rombar=0")
+		}
+	}
+	return strings.Join(components, ",")
+}
+
 // extractMACAddress returns the macaddress out of net device input e.g. virtio=A6:23:64:4D:84:CB,bridge=vmbr1.
 func extractMACAddress(input string) string {
 	re := regexp.MustCompile(`=([^,]+),bridge`)

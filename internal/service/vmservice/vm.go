@@ -19,6 +19,7 @@ package vmservice
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -285,6 +286,15 @@ func reconcileVirtualMachineConfig(ctx context.Context, machineScope *scope.Mach
 		if len(machineScope.VirtualMachine.VirtualMachineConfig.TagsSlice) > length {
 			vmOptions = append(vmOptions, proxmox.VirtualMachineOption{Name: optionTags, Value: strings.Join(machineScope.VirtualMachine.VirtualMachineConfig.TagsSlice, ";")})
 		}
+	}
+
+	// PCI passthrough devices
+	for i, device := range machineScope.ProxmoxMachine.Spec.HostPCI {
+		optionName := fmt.Sprintf("hostpci%d", i)
+		vmOptions = append(vmOptions, proxmox.VirtualMachineOption{
+			Name:  optionName,
+			Value: formatHostPCIDevice(device),
+		})
 	}
 
 	if len(vmOptions) == 0 {

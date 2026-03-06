@@ -131,6 +131,12 @@ type ProxmoxMachineSpec struct {
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:items:Pattern=`^(?i)[a-z0-9_][a-z0-9_\-\+\.]*$`
 	Tags []string `json:"tags,omitempty"`
+
+	// HostPCI is a list of PCI devices to pass through to the VM.
+	// Devices are assigned to hostpci0, hostpci1, etc. in order.
+	// +optional
+	// +kubebuilder:validation:MaxItems=10
+	HostPCI []HostPCIDevice `json:"hostPCI,omitempty"`
 }
 
 // Storage is the physical storage on the node.
@@ -552,6 +558,25 @@ type VMIDRange struct {
 	// +kubebuilder:validation:ExclusiveMaximum=false
 	// +kubebuilder:validation:Required
 	End int64 `json:"end"`
+}
+
+// HostPCIDevice defines a PCI device to pass through to the VM.
+type HostPCIDevice struct {
+	// DeviceID is the PCI device address (e.g., "0000:01:00.0").
+	// +kubebuilder:validation:Pattern=`^[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-9a-fA-F]$`
+	DeviceID string `json:"deviceID"`
+
+	// PCIe enables PCIe passthrough instead of legacy PCI.
+	// +optional
+	PCIe *bool `json:"pcie,omitempty"`
+
+	// XVGA enables VGA passthrough.
+	// +optional
+	XVGA *bool `json:"xvga,omitempty"`
+
+	// ROMBar controls whether the device ROM is exposed to the VM.
+	// +optional
+	ROMBar *bool `json:"rombar,omitempty"`
 }
 
 // MetadataSettings defines the metadata settings for the machine.

@@ -650,3 +650,50 @@ func TestReconcileVM_CloudInitRunning(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, infrav1alpha1.VirtualMachineStatePending, result.State)
 }
+
+func TestReconcileVirtualMachineConfig_HostPCI(t *testing.T) {
+	machineScope, proxmoxClient, _ := setupReconcilerTest(t)
+	machineScope.ProxmoxMachine.Spec.HostPCI = []infrav1alpha1.HostPCIDevice{
+		{DeviceID: "0000:01:00.0", PCIe: ptr.To(true)},
+		{DeviceID: "0000:02:00.0"},
+	}
+
+	vm := newStoppedVM()
+	task := newTask()
+	machineScope.SetVirtualMachine(vm)
+	expectedOptions := []interface{}{
+		proxmox.VirtualMachineOption{Name: "hostpci0", Value: "0000:01:00.0,pcie=1"},
+		proxmox.VirtualMachineOption{Name: "hostpci1", Value: "0000:02:00.0"},
+	}
+
+	proxmoxClient.EXPECT().ConfigureVM(context.Background(), vm, expectedOptions...).Return(task, nil).Once()
+
+	requeue, err := reconcileVirtualMachineConfig(context.Background(), machineScope)
+	require.NoError(t, err)
+	require.True(t, requeue)
+}
+
+func TestReconcileVirtualMachineConfig_HostPCI_AllOptions(t *testing.T) {
+	machineScope, proxmoxClient, _ := setupReconcilerTest(t)
+	machineScope.ProxmoxMachine.Spec.HostPCI = []infrav1alpha1.HostPCIDevice{
+		{
+			DeviceID: "0000:03:00.0",
+			PCIe:     ptr.To(true),
+			XVGA:     ptr.To(true),
+			ROMBar:   ptr.To(false),
+		},
+	}
+
+	vm := newStoppedVM()
+	task := newTask()
+	machineScope.SetVirtualMachine(vm)
+	expectedOptions := []interface{}{
+		proxmox.VirtualMachineOption{Name: "hostpci0", Value: "0000:03:00.0,pcie=1,x-vga=1,rombar=0"},
+	}
+
+	proxmoxClient.EXPECT().ConfigureVM(context.Background(), vm, expectedOptions...).Return(task, nil).Once()
+
+	requeue, err := reconcileVirtualMachineConfig(context.Background(), machineScope)
+	require.NoError(t, err)
+	require.True(t, requeue)
+}
