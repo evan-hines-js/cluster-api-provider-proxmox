@@ -1,5 +1,5 @@
 /*
-Copyright 2023-2025 IONOS Cloud.
+Copyright 2023-2026 IONOS Cloud.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -26,6 +26,8 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	. "github.com/ionos-cloud/cluster-api-provider-proxmox/pkg/consts"
 )
 
 func defaultMachine() *ProxmoxMachine {
@@ -201,7 +203,7 @@ var _ = Describe("ProxmoxMachine Test", func() {
 							IPPoolConfig: IPPoolConfig{
 								IPv4PoolRef: &corev1.TypedLocalObjectReference{
 									APIGroup: ptr.To("ipam.cluster.x-k8s.io"),
-									Kind:     "InClusterIPPool",
+									Kind:     InClusterIPPool,
 									Name:     "some-pool",
 								},
 							},
@@ -459,6 +461,29 @@ var _ = Describe("ProxmoxMachine Test", func() {
 			Expect(k8sClient.Create(context.Background(), dm)).Should(MatchError(ContainSubstring("Duplicate value")))
 			dm.Spec.Tags = []string{"foo", "bar"}
 			Expect(k8sClient.Create(context.Background(), dm)).To(Succeed())
+		})
+	})
+	Context("TemplateMatchPolicy", func() {
+		It("defaults to exact when TemplateSelector is nil", func() {
+			dm := defaultMachine()
+			dm.Spec.TemplateSelector = nil
+			Expect(dm.GetTemplateMatchPolicy()).To(Equal(TemplateMatchPolicyExact))
+		})
+
+		It("defaults to exact when MatchPolicy is empty", func() {
+			dm := defaultMachine()
+			dm.Spec.TemplateSource.SourceNode = ""
+			dm.Spec.TemplateSource.TemplateID = nil
+			dm.Spec.TemplateSelector = &TemplateSelector{MatchTags: []string{"test"}}
+			Expect(dm.GetTemplateMatchPolicy()).To(Equal(TemplateMatchPolicyExact))
+		})
+
+		It("returns subset when MatchPolicy is subset", func() {
+			dm := defaultMachine()
+			dm.Spec.TemplateSource.SourceNode = ""
+			dm.Spec.TemplateSource.TemplateID = nil
+			dm.Spec.TemplateSelector = &TemplateSelector{MatchTags: []string{"test"}, MatchPolicy: TemplateMatchPolicySubset}
+			Expect(dm.GetTemplateMatchPolicy()).To(Equal(TemplateMatchPolicySubset))
 		})
 	})
 })

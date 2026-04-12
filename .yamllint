@@ -27,11 +27,15 @@ ignore:
 - config/certmanager
 - config/prometheus
 - config/rbac
+- config/manager
+- config/default
 - test/e2e
 - out
 - .*.yaml
 - .*.yml
 # these are clusterctl templates, not yaml
 - templates
+# conversion tool testdata contains envsubst templates
+- pkg/convert/testdata
 # github actions checked by actionlint
 - .github/workflows

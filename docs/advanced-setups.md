@@ -15,7 +15,7 @@ kind: GlobalInClusterIPPool
 metadata:
   name: shared-inclusterippool
 spec:
-  addresses: ${NODE_SECONDARY_IP_RANGES}
+  addresses: ${SECONDARY_IP_RANGES}
   prefix: ${SECONDARY_IP_PREFIX}
   gateway: ${SECONDARY_GATEWAY}
 ```
@@ -25,7 +25,7 @@ To do that you will need to set extra environment variables along with the requi
 
 ```bash
 # The secondary IP ranges for Cluster nodes
-export NODE_SECONDARY_IP_RANGES="[10.10.10.100-10.10.10.150]"
+export SECONDARY_IP_RANGES="[10.10.10.100-10.10.10.150]"
 # The Subnet Mask in CIDR notation for your node secondary IP ranges
 export SECONDARY_IP_PREFIX=24
 # The secondary gateway for the machines network-config
@@ -46,10 +46,10 @@ apiVersion: ipam.cluster.x-k8s.io/v1alpha2
 kind: GlobalInClusterIPPool
 metadata:
   annotations:
-    metric: "200"
+    ipam.capmox.cluster.x-k8s.io/gateway-metric: "200"
   name: shared-inclusterippool
 spec:
-  addresses: ${NODE_SECONDARY_IP_RANGES}
+  addresses: ${SECONDARY_IP_RANGES}
   prefix: ${SECONDARY_IP_PREFIX}
   gateway: ${SECONDARY_GATEWAY}
 ```
@@ -73,7 +73,7 @@ Metrics are, like all network configuration, part of bootstrap, and will not rec
 ```bash
 clusterctl generate cluster test-multiple-vlans  \
   --infrastructure proxmox \
-  --kubernetes-version v1.31.6  \
+  --kubernetes-version v1.33.3  \
   --control-plane-machine-count=1 \
   --worker-machine-count=2 \
   --flavor=multiple-vlans > cluster.yaml
@@ -106,7 +106,7 @@ If you're using cilium, be aware that Cilium's helm chart requires `ipv6.enabled
 ```bash
 clusterctl generate cluster test-dual-stack  \
   --infrastructure proxmox \
-  --kubernetes-version v1.31.6  \
+  --kubernetes-version v1.33.3  \
   --control-plane-machine-count=1 \
   --worker-machine-count=2 \
   --flavor=dual-stack > cluster.yaml
@@ -162,7 +162,7 @@ METALLB_IPV6_RANGE:
 ```bash
 clusterctl generate cluster test-bgp-lb  \
   --infrastructure proxmox \
-  --kubernetes-version v1.31.6  \
+  --kubernetes-version v1.33.3  \
   --control-plane-machine-count=1 \
   --worker-machine-count=2 \
   --flavor=cilium-load-balancer > cluster.yaml
@@ -178,12 +178,32 @@ For example, setting it to `0` (zero), entirely disables scheduling based on mem
 
 ## Template lookup based on Proxmox tags
 
-Our provider is able to look up templates based on their attached tags, for `ProxmoxMachine` resources, that make use of an tag selector.
+Our provider is able to look up templates based on their attached tags, for `ProxmoxMachine` resources, that make use of a tag selector.
 
 For example, you can set the `TEMPLATE_TAGS="tag1,tag2"` environment variable. Your custom image will then be used when using the [auto-image](https://github.com/ionos-cloud/cluster-api-provider-ionoscloud/blob/main/templates/cluster-template-auto-image.yaml) template.
 
-Please note: Passed tags must be an exact 1:1 match with the tags on the template you want to use.  The matched result must be unique. If multiple templates are found, provisioning will fail.
+Template selection is controlled by the `TemplateSelector` on the `ProxmoxMachine`:
 
+- `matchTags`: the list of tags that should be used when searching for a VM template.
+- `resolutionPolicy`: controls how `matchTags` are evaluated against the tags on a template. It supports two values:
+  - `exact` (default): the template's tags must be an exact 1:1 match with `matchTags` (after normalisation). This preserves the behaviour from earlier releases.
+  - `subset`: the template's tags must contain all of the `matchTags`, but may include additional tags.
+
+The lookup must always result in a unique template. If no template or more than one template matches the configured tags under the chosen `resolutionPolicy`, provisioning will fail.
+
+### Using TemplateSelector with ClusterClass
+
+When using the provided ClusterClass (for example `cluster-class-cilium.yaml`), you can drive tag-based template selection via the `templateSelector` topology variable on the `Cluster`:
+
+- If `templateSelector` is **not** set, the ClusterClass uses the explicit `sourceNode` / `templateID` fields on the `ProxmoxMachineTemplate` (the behaviour from earlier releases).
+- If `templateSelector` **is** set, the ClusterClass injects it into all `ProxmoxMachineTemplate` resources and removes `sourceNode` / `templateID`. In this mode, templates are resolved by tags.
+
+A `Cluster` using subset matching for tag-based template selection would set, for example:
+
+- `spec.topology.variables.templateSelector.matchTags` to the list of tags that identify the desired templates (e.g. `capmox`, `template`, and a Kubernetes version tag), and
+- `spec.topology.variables.templateSelector.resolutionPolicy` to `subset`.
+
+With this configuration, each `ProxmoxMachineTemplate` created by the ClusterClass will use tag-based template lookup with `subset` semantics, and provisioning will only succeed if exactly one template matches the configured tags for each machine role.
 ## Proxmox RBAC with least privileges
 
 For the Proxmox API user/token you create for CAPMOX, these are the minimum required permissions.
@@ -244,7 +264,7 @@ containers:
     - "--proxmox-root-cert-file=/var/lib/proxmox/certs/root-ca.pem"
     env:
     - name: PROXMOX_INSECURE
-      value: "false"  
+      value: "false"
     volumeMounts:
     - name: proxmox-root-cert
       mountPath: /var/lib/proxmox/certs

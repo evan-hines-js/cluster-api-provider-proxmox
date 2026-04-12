@@ -10,7 +10,7 @@ on:
 jobs:
   e2e:
     if: ${{ ! contains( github.event.pull_request.labels.*.name, 'e2e/none') }}
-    runs-on: [capmox,e2e,dcd-playground]
+    runs-on: capmox-e2e
     environment: e2e
     env:
       PROXMOX_URL: ${{ secrets.PROXMOX_URL }}
@@ -48,9 +48,8 @@ jobs:
           path: _artifacts
           retention-days: 7
 
-      - name: Cleanup kind clusters
-        uses: gacts/run-and-post-run@v1
-        with:
-          post: |
-            kind get clusters | xargs -I% kind delete cluster --name %
-            docker system prune -a -f
+      - name: Clean up kind clusters
+        if: always()
+        run: |
+          go tool kind get clusters | xargs -I% go tool kind delete cluster --name %
+          docker system prune -a -f

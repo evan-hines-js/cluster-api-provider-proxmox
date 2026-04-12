@@ -1,5 +1,5 @@
 /*
-Copyright 2023-2025 IONOS Cloud.
+Copyright 2023-2026 IONOS Cloud.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -15,6 +15,10 @@ limitations under the License.
 */
 
 package cloudinit
+
+import (
+	"encoding/json"
+)
 
 const (
 	metadataTPl = `instance-id: {{ .InstanceID }}
@@ -53,6 +57,11 @@ func (r *Metadata) Render() (metadata []byte, err error) {
 	}
 
 	return render("metadata", metadataTPl, r.data)
+}
+
+// Inspect returns a jsonified version for inspection.
+func (r *Metadata) Inspect() ([]byte, error) {
+	return json.Marshal(r.data)
 }
 
 func (r *Metadata) validate() error {

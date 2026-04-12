@@ -1,5 +1,5 @@
 /*
-Copyright 2023-2025 IONOS Cloud.
+Copyright 2023-2026 IONOS Cloud.
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -22,8 +22,9 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	clusterv1 "sigs.k8s.io/cluster-api/api/v1beta1"
-	clusterapierrors "sigs.k8s.io/cluster-api/errors" //nolint:staticcheck
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta1"
+
+	capmoxerrors "github.com/ionos-cloud/cluster-api-provider-proxmox/pkg/errors"
 )
 
 const (
@@ -248,16 +249,40 @@ type VirtualMachineCloneSpec struct {
 	Target *string `json:"target,omitempty"`
 }
 
-// TemplateSelector defines MatchTags for looking up VM templates.
+// TemplateMatchPolicy defines how MatchTags are evaluated against template tags.
+type TemplateMatchPolicy string
+
+const (
+	// TemplateMatchPolicyExact requires an exact 1:1 match between MatchTags and the template's tags.
+	TemplateMatchPolicyExact TemplateMatchPolicy = "exact"
+	// TemplateMatchPolicySubset requires the template's tags to contain all MatchTags, but allows additional tags.
+	TemplateMatchPolicySubset TemplateMatchPolicy = "uniqueSubset"
+	// TemplateMatchPolicyBest selects a template with a matching subset and the least additional tags.
+	TemplateMatchPolicyBest TemplateMatchPolicy = "bestSubset"
+)
+
+// TemplateSelector defines criteria for looking up VM templates.
 type TemplateSelector struct {
 	// Specifies all tags to look for, when looking up the VM template.
-	// Passed tags must be an exact 1:1 match with the tags on the template you want to use.
-	// If multiple VM templates with the same set of tags are found, provisioning will fail.
+	// When MatchPolicy is "exact" (the default), the template's tags must be an exact 1:1 match
+	// with MatchTags. If multiple VM templates with the same set of tags are found, provisioning will fail.
+	// When MatchPolicy is "subset", the template's tags must contain all of the MatchTags, but may
+	// have additional tags.
 	//
 	// +listType=set
 	// +kubebuilder:validation:items:Pattern=`^(?i)[a-z0-9_][a-z0-9_\-\+\.]*$`
 	// +kubebuilder:validation:MinItems=1
 	MatchTags []string `json:"matchTags"`
+
+	// MatchPolicy controls how MatchTags are evaluated against template tags.
+	// When not set, or set to "exact", the behaviour is identical to the previous implementation
+	// and requires an exact 1:1 tag match. When set to "subset", the template's tags must contain
+	// all MatchTags, but may include additional tags.
+	//
+	// +kubebuilder:validation:Enum=exact;uniqueSubset;bestSubset
+	// +kubebuilder:default=exact
+	// +optional
+	MatchPolicy TemplateMatchPolicy `json:"matchPolicy,omitempty"`
 }
 
 // NetworkSpec defines the virtual machine's network configuration.
@@ -503,7 +528,7 @@ type ProxmoxMachineStatus struct {
 	// can be added as events to the ProxmoxMachine object and/or logged in the
 	// controller's output.
 	// +optional
-	FailureReason *clusterapierrors.MachineStatusError `json:"failureReason,omitempty"`
+	FailureReason *capmoxerrors.DeprecatedCAPIMachineStatusError `json:"failureReason,omitempty"`
 
 	// FailureMessage will be set in the event that there is a terminal problem
 	// reconciling the Machine and will contain a more verbose string suitable
@@ -588,7 +613,6 @@ type MetadataSettings struct {
 }
 
 // +kubebuilder:object:root=true
-// +kubebuilder:storageversion
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:path=proxmoxmachines,scope=Namespaced,categories=cluster-api;proxmox,shortName=moxm
 // +kubebuilder:printcolumn:name="Cluster",type="string",JSONPath=".metadata.labels.cluster\\.x-k8s\\.io/cluster-name",description="Cluster to which this ProxmoxMachine belongs"
@@ -608,7 +632,7 @@ type ProxmoxMachine struct {
 	Status ProxmoxMachineStatus `json:"status,omitempty"`
 }
 
-//+kubebuilder:object:root=true
+// +kubebuilder:object:root=true
 
 // ProxmoxMachineList contains a list of ProxmoxMachine.
 type ProxmoxMachineList struct {
@@ -649,6 +673,15 @@ func (r *ProxmoxMachine) GetTemplateSelectorTags() []string {
 		return r.Spec.TemplateSelector.MatchTags
 	}
 	return nil
+}
+
+// GetTemplateMatchPolicy returns the resolution policy for selecting VM templates.
+// If no TemplateSelector or MatchPolicy is set, TemplateMatchPolicyExact is returned.
+func (r *ProxmoxMachine) GetTemplateMatchPolicy() TemplateMatchPolicy {
+	if r.Spec.TemplateSelector != nil && r.Spec.TemplateSelector.MatchPolicy != "" {
+		return r.Spec.TemplateSelector.MatchPolicy
+	}
+	return TemplateMatchPolicyExact
 }
 
 // GetNode get the Proxmox node used to provision this machine.
